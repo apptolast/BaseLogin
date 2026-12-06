@@ -219,7 +219,7 @@ dependencyResolutionManagement {
 kotlin {
     sourceSets {
         commonMain.dependencies {
-            implementation("io.github.apptolast:baselogin:3.0.2")
+            implementation("io.github.apptolast:baselogin:4.0.0")
         }
     }
 }
@@ -228,7 +228,7 @@ kotlin {
 Android-only host:
 ```kotlin
 dependencies {
-    implementation("io.github.apptolast:baselogin:3.0.2")
+    implementation("io.github.apptolast:baselogin:4.0.0")
 }
 ```
 
@@ -585,8 +585,11 @@ LoginLibraryConfig(
 
 Get the Web Client ID from the Firebase console → Authentication → Sign-in method → Google → Web SDK configuration.
 
-**Android** — uses the Credential Manager API. No extra code required.
-**iOS** — requires a Swift handler. See [Google (iOS)](#google-ios).
+**Android** — uses Credential Manager. The default first tries the account bottom sheet. For an explicit Google sign-in button, use `GoogleSignInConfig(webClientId, iosClientId, GoogleSignInConfig.AndroidFlow.BUTTON)` to open the Google button flow directly. Cancellation is not retried automatically. If a provider does not return, the library screens offer an explicit cancel action; native provider operations may still have side effects after cancellation.
+
+**iOS** — requires a Swift handler. See [Google (iOS)](#google-ios). `androidFlow` has no effect on iOS.
+
+In 4.0.0, `GoogleSignInConfig` includes the Android flow in its data-class properties and equality. Rebuild consumers against the new version. Authentication failures use safe default messages for unknown and network errors; their original `cause` can contain personal data and must be sanitized before logging.
 
 ---
 

@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.apptolast.baselogin.domain.AuthRepository
 import com.apptolast.baselogin.domain.model.AuthError
 import com.apptolast.baselogin.domain.model.AuthResult
+import com.apptolast.baselogin.presentation.util.AuthOperation
 import com.apptolast.baselogin.util.ValidationError
 import com.apptolast.baselogin.util.Validators
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -12,7 +13,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 
 class MagicLinkViewModel(private val authRepository: AuthRepository) : ViewModel() {
 
@@ -21,6 +21,12 @@ class MagicLinkViewModel(private val authRepository: AuthRepository) : ViewModel
 
     private val _effect = MutableSharedFlow<MagicLinkEffect>()
     val effect = _effect.asSharedFlow()
+
+    private val operation = AuthOperation(
+        scope = viewModelScope,
+        setLoading = { loading -> _uiState.update { it.copy(isLoading = loading) } },
+        onFailure = { _effect.emit(MagicLinkEffect.ShowError(AuthError.Unknown())) },
+    )
 
     fun onAction(action: MagicLinkAction) {
         when (action) {
@@ -45,18 +51,15 @@ class MagicLinkViewModel(private val authRepository: AuthRepository) : ViewModel
             return
         }
 
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true) }
+        operation.start {
             when (val result = authRepository.sendMagicLink(email)) {
                 is AuthResult.MagicLinkSent -> {
-                    _uiState.update { it.copy(isLoading = false, isLinkSent = true) }
+                    _uiState.update { it.copy(isLinkSent = true) }
                 }
                 is AuthResult.Failure -> {
-                    _uiState.update { it.copy(isLoading = false) }
                     _effect.emit(MagicLinkEffect.ShowError(result.error))
                 }
                 else -> {
-                    _uiState.update { it.copy(isLoading = false) }
                     _effect.emit(MagicLinkEffect.ShowError(AuthError.Unknown()))
                 }
             }

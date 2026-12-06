@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -24,6 +26,7 @@ import com.apptolast.baselogin.presentation.util.toStringRes
 import com.apptolast.baselogin.util.toStringRes
 import kotlinx.coroutines.flow.collectLatest
 import login.baselogin.generated.resources.Res
+import login.baselogin.generated.resources.auth_cancel_sign_in
 import login.baselogin.generated.resources.auth_error_requires_email_verification
 import login.baselogin.generated.resources.divider_or
 import login.baselogin.generated.resources.register_screen_register_button
@@ -91,6 +94,7 @@ fun RegisterScreen(
             state = uiState,
             modifier = Modifier.padding(paddingValues).consumeWindowInsets(paddingValues),
             onAction = viewModel::onAction,
+            onCancelSocial = viewModel::cancelSocialSignIn,
             onNavigateToLogin = onNavigateToLogin,
         )
     }
@@ -112,6 +116,7 @@ private fun RegisterContent(
     state: RegisterUiState,
     modifier: Modifier = Modifier,
     onAction: (RegisterAction) -> Unit,
+    onCancelSocial: () -> Unit,
     onNavigateToLogin: () -> Unit,
 ) {
     DefaultAuthContainer(
@@ -184,6 +189,10 @@ private fun RegisterContent(
                 onAction(RegisterAction.SignUpWithOAuth(provider))
             }
             Spacer(modifier = Modifier.height(8.dp))
+        }
+
+        if (state.loadingProvider != null) {
+            TextButton(onClick = onCancelSocial) { Text(stringResource(Res.string.auth_cancel_sign_in)) }
         }
 
         slots.loginLink(onNavigateToLogin)

@@ -214,6 +214,20 @@ class RegisterViewModelTest {
         job.cancel()
     }
 
+    @Test
+    fun `AUTH-RESILIENCE-001 apple failure clears loading and permits retry`() = runTest {
+        repo.signInHandler = { throw IllegalStateException("private") }
+        val effects = mutableListOf<RegisterEffect>()
+        val job = launch(dispatcher) { viewModel.effect.collect { effects.add(it) } }
+        viewModel.onAction(RegisterAction.SignUpWithOAuth(IdentityProvider.Apple))
+        assertNull(viewModel.uiState.value.loadingProvider)
+        assertIs<RegisterEffect.ShowError>(effects.single())
+        repo.signInHandler = null
+        viewModel.onAction(RegisterAction.SignUpWithOAuth(IdentityProvider.Apple))
+        assertIs<RegisterEffect.NavigateToHome>(effects.last())
+        job.cancel()
+    }
+
     // ── State updates ──────────────────────────────────────────────────────
 
     @Test

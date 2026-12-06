@@ -9,6 +9,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -26,6 +28,7 @@ import com.apptolast.baselogin.presentation.util.toStringRes
 import com.apptolast.baselogin.util.toStringRes
 import kotlinx.coroutines.flow.collectLatest
 import login.baselogin.generated.resources.Res
+import login.baselogin.generated.resources.auth_cancel_sign_in
 import login.baselogin.generated.resources.divider_or
 import login.baselogin.generated.resources.login_screen_sign_in_button
 import org.jetbrains.compose.resources.getString
@@ -90,6 +93,7 @@ fun LoginScreen(
             state = uiState,
             modifier = Modifier.padding(paddingValues).consumeWindowInsets(paddingValues),
             onAction = viewModel::onAction,
+            onCancelSocial = viewModel::cancelSocialSignIn,
             onNavigateToRegister = onNavigateToRegister,
             onNavigateToForgotPassword = onNavigateToResetPassword,
         )
@@ -112,6 +116,7 @@ private fun LoginContent(
     state: LoginUiState,
     modifier: Modifier = Modifier,
     onAction: (LoginAction) -> Unit = {},
+    onCancelSocial: () -> Unit = {},
     onNavigateToRegister: () -> Unit = {},
     onNavigateToForgotPassword: () -> Unit = {},
 ) {
@@ -155,6 +160,10 @@ private fun LoginContent(
                 onAction(LoginAction.SocialSignInClicked(provider))
             }
             Spacer(Modifier.height(8.dp))
+        }
+
+        if (state.loadingProvider != null) {
+            TextButton(onClick = onCancelSocial) { Text(stringResource(Res.string.auth_cancel_sign_in)) }
         }
 
         slots.registerLink(onNavigateToRegister)

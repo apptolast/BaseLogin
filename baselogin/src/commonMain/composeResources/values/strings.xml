@@ -126,4 +126,5 @@
     <string name="reauth_screen_description">For your security, please re-enter your credentials to continue.</string>
     <string name="reauth_submit_button">Confirm</string>
 
+    <string name="auth_cancel_sign_in">Cancel sign-in</string>
 </resources>

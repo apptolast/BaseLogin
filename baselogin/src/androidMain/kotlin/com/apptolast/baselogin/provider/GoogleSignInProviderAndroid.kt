@@ -19,7 +19,8 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 /**
  * Android implementation of Google Sign-In using Credential Manager API.
  *
- * Sign-in strategy (two-pass):
+ * With [GoogleSignInConfig.AndroidFlow.BUTTON], open Google Sign-In directly.
+ * The default strategy preserves the existing bottom sheet and fallback:
  * 1. Try [GetGoogleIdOption] (bottom-sheet picker) — fast path for accounts already on device.
  * 2. On [NoCredentialException] fall back to [GetSignInWithGoogleOption] — full-screen Google
  *    Sign-In UI that works even when no Google account is configured on the device (emulators,
@@ -46,15 +47,18 @@ class GoogleSignInProviderAndroid(private val config: GoogleSignInConfig, privat
      * ([SocialTokenResult.Failed]) so a misconfigured Google sign-in is not silenced.
      *
      * Only [GetCredentialCancellationException] is a cancellation. A [NoCredentialException] is a
-     * reason to try the full-screen fallback in the first pass, but after that fallback it means there
-     * is no way to get a credential at all (Play Services, SHA-1, client id) and is a failure.
+     * reason to try the full-screen fallback in the first pass. In the button flow it is returned
+     * as a failure because the provider did not return a credential.
      */
     internal suspend fun signInForToken(): SocialTokenResult? {
-        val activity = try {
-            ActivityHolder.requireActivity()
-        } catch (e: IllegalStateException) {
-            Logger.e("GoogleSignIn", "No activity available for sign-in", e)
-            return SocialTokenResult.Failed(code = null, message = e.message ?: "No activity available for sign-in")
+        val activity = ActivityHolder.getCurrentActivity()
+        if (activity == null || activity.isFinishing || activity.isDestroyed) {
+            Logger.w("GoogleSignIn", "No active Activity for sign-in")
+            return SocialTokenResult.Failed(code = null, message = "No active Activity for Google Sign-In")
+        }
+        if (config.androidFlow == GoogleSignInConfig.AndroidFlow.BUTTON) {
+            Logger.d("GoogleSignIn", "Starting explicit Google button flow")
+            return trySignInWithGoogleOption(activity)
         }
 
         // Pass 1: bottom-sheet picker (requires an existing Google account on device)
@@ -79,19 +83,16 @@ class GoogleSignInProviderAndroid(private val config: GoogleSignInConfig, privat
             .addCredentialOption(option)
             .build()
 
-        val result: GetCredentialResponse = credentialManager.getCredential(
-            context = activity,
-            request = request,
-        )
+        val result = credentialManager.getCredential(context = activity, request = request)
         handleSignInResult(result)?.let { PickerOutcome.Token(it) } ?: PickerOutcome.TryFallback
     } catch (e: GetCredentialCancellationException) {
         Logger.d("GoogleSignIn", "Sign-In cancelled by user")
         PickerOutcome.Cancelled
     } catch (e: NoCredentialException) {
-        Logger.w("GoogleSignIn", "No credentials for GetGoogleIdOption, trying fallback: ${e.message}")
+        Logger.w("GoogleSignIn", "No credentials for GetGoogleIdOption, trying fallback")
         PickerOutcome.TryFallback
     } catch (e: GetCredentialException) {
-        Logger.w("GoogleSignIn", "GetGoogleIdOption failed, trying fallback: ${e.message}")
+        Logger.w("GoogleSignIn", "GetGoogleIdOption failed, trying fallback: ${e::class.simpleName}")
         PickerOutcome.TryFallback
     }
 
@@ -102,10 +103,7 @@ class GoogleSignInProviderAndroid(private val config: GoogleSignInConfig, privat
             .addCredentialOption(option)
             .build()
 
-        val result: GetCredentialResponse = credentialManager.getCredential(
-            context = activity,
-            request = request,
-        )
+        val result = credentialManager.getCredential(context = activity, request = request)
         handleSignInResult(result)?.let { SocialTokenResult.Token(it) }
             ?: SocialTokenResult.Failed(code = null, message = "Google Sign-In returned no ID token")
     } catch (e: GetCredentialCancellationException) {
@@ -113,10 +111,10 @@ class GoogleSignInProviderAndroid(private val config: GoogleSignInConfig, privat
         null
     } catch (e: GetCredentialException) {
         // Includes NoCredentialException: after the full-screen fallback it is not a cancellation.
-        Logger.e("GoogleSignIn", "Sign-In failed: ${e.type}", e)
+        Logger.w("GoogleSignIn", "Sign-In failed: ${e::class.simpleName}")
         SocialTokenResult.Failed(code = e.type, message = e.message ?: "Google Sign-In failed")
     } catch (e: IllegalStateException) {
-        Logger.e("GoogleSignIn", "Sign-In failed: ${e.message}", e)
+        Logger.w("GoogleSignIn", "Sign-In failed: ${e::class.simpleName}")
         SocialTokenResult.Failed(code = null, message = e.message ?: "Google Sign-In failed")
     }
 
