@@ -18,9 +18,11 @@ import com.apptolast.baselogin.test.FakeSocialTokenProvider
 import com.apptolast.baselogin.test.FakeSocialTokenRevoker
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 
@@ -48,6 +50,26 @@ class FirebaseAuthProviderTest {
     private fun providerWithRevoker() = FirebaseAuthProvider(gateway, socialTokens, socialCleaner, revoker)
 
     private fun providerWithPhone() = FirebaseAuthProvider(gateway, socialTokens, socialCleaner, revoker, phoneAuth)
+
+    @Test
+    fun `AUTH-RESILIENCE-001 cancellation from gateway propagates`() = runTest {
+        gateway.failWith = CancellationException("cancelled")
+        assertFailsWith<CancellationException> {
+            provider().signIn(Credentials.EmailPassword("user@test.com", "secret"))
+        }
+    }
+
+    @Test
+    fun `AUTH-RESILIENCE-001 cancellation from token retrieval propagates`() = runTest {
+        gateway.failWith = CancellationException("cancelled")
+        assertFailsWith<CancellationException> { provider().getIdToken() }
+    }
+
+    @Test
+    fun `AUTH-RESILIENCE-001 cancellation from sign out propagates`() = runTest {
+        gateway.failWith = CancellationException("cancelled")
+        assertFailsWith<CancellationException> { provider().signOut() }
+    }
 
     // ── AC-03: email/password ────────────────────────────────────────────────
 

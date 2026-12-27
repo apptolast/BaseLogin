@@ -130,7 +130,7 @@ class StringResourcesLocaleParityTest {
             "values-ro",
         )
 
-        const val EXPECTED_KEY_COUNT = 99
+        const val EXPECTED_KEY_COUNT = 100
 
         val EXPECTED_PLACEHOLDER_KEYS = listOf(
             "magic_link_screen_success_description",

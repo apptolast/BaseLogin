@@ -6,6 +6,7 @@ import com.apptolast.baselogin.di.LoginLibraryConfig
 import com.apptolast.baselogin.domain.AuthRepository
 import com.apptolast.baselogin.domain.model.AuthError
 import com.apptolast.baselogin.domain.model.AuthResult
+import com.apptolast.baselogin.presentation.util.AuthOperation
 import com.apptolast.baselogin.util.ValidationError
 import com.apptolast.baselogin.util.Validators
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -13,7 +14,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 
 /**
  * ViewModel for the Reset Password screen using MVI pattern.
@@ -27,6 +27,12 @@ class ResetPasswordViewModel(private val authRepository: AuthRepository, private
 
     private val _effect = MutableSharedFlow<ResetPasswordEffect>()
     val effect = _effect.asSharedFlow()
+
+    private val operation = AuthOperation(
+        scope = viewModelScope,
+        setLoading = { loading -> _uiState.update { it.copy(isLoading = loading) } },
+        onFailure = { _effect.emit(ResetPasswordEffect.ShowError(AuthError.Unknown())) },
+    )
 
     /**
      * The single entry point for all user actions from the UI.
@@ -67,19 +73,16 @@ class ResetPasswordViewModel(private val authRepository: AuthRepository, private
         }
 
         if (passwordError == null && confirmPasswordError == null) {
-            viewModelScope.launch {
-                _uiState.update { it.copy(isLoading = true) }
+            operation.start {
                 when (val result = authRepository.confirmPasswordReset(state.toPasswordResetData())) {
                     is AuthResult.PasswordResetSuccess -> {
-                        _uiState.update { it.copy(isLoading = false, isSuccess = true) }
+                        _uiState.update { it.copy(isSuccess = true) }
                         _effect.emit(ResetPasswordEffect.NavigateToLogin)
                     }
                     is AuthResult.Failure -> {
-                        _uiState.update { it.copy(isLoading = false) }
                         _effect.emit(ResetPasswordEffect.ShowError(result.error))
                     }
                     else -> {
-                        _uiState.update { it.copy(isLoading = false) }
                         _effect.emit(ResetPasswordEffect.ShowError(AuthError.Unknown()))
                     }
                 }

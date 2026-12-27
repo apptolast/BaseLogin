@@ -126,4 +126,5 @@
     <string name="reauth_screen_description">Voer voor je veiligheid je gegevens opnieuw in om door te gaan.</string>
     <string name="reauth_submit_button">Bevestigen</string>
 
+    <string name="auth_cancel_sign_in">Aanmelden annuleren</string>
 </resources>

@@ -7,13 +7,13 @@ import com.apptolast.baselogin.domain.AuthRepository
 import com.apptolast.baselogin.domain.model.AuthError
 import com.apptolast.baselogin.domain.model.AuthResult
 import com.apptolast.baselogin.domain.model.PhoneAuthResult
+import com.apptolast.baselogin.presentation.util.AuthOperation
 import com.apptolast.baselogin.util.ValidationError
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 
 /**
  * ViewModel for the Phone Authentication screen using MVI pattern.
@@ -28,6 +28,12 @@ class PhoneAuthViewModel(private val authRepository: AuthRepository, config: Log
 
     private val _effect = MutableSharedFlow<PhoneAuthEffect>()
     val effect = _effect.asSharedFlow()
+
+    private val operation = AuthOperation(
+        scope = viewModelScope,
+        setLoading = { loading -> _uiState.update { it.copy(isLoading = loading) } },
+        onFailure = { _effect.emit(PhoneAuthEffect.ShowError(AuthError.Unknown())) },
+    )
 
     fun onAction(action: PhoneAuthAction) {
         when (action) {
@@ -50,19 +56,16 @@ class PhoneAuthViewModel(private val authRepository: AuthRepository, config: Log
             return
         }
         val phone = "${state.countryCode}$digits"
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true) }
+        operation.start {
             when (val result = authRepository.sendPhoneOtp(phone)) {
                 is PhoneAuthResult.CodeSent -> {
-                    _uiState.update { it.copy(isLoading = false, verificationId = result.verificationId) }
+                    _uiState.update { it.copy(verificationId = result.verificationId) }
                 }
                 is PhoneAuthResult.AutoSignedIn -> {
                     // Android instant verification — no OTP step needed
-                    _uiState.update { it.copy(isLoading = false) }
                     _effect.emit(PhoneAuthEffect.NavigateToHome)
                 }
                 is PhoneAuthResult.Failure -> {
-                    _uiState.update { it.copy(isLoading = false) }
                     _effect.emit(PhoneAuthEffect.ShowError(result.error))
                 }
             }
@@ -77,19 +80,15 @@ class PhoneAuthViewModel(private val authRepository: AuthRepository, config: Log
             _uiState.update { it.copy(otpError = ValidationError.OtpEmpty) }
             return
         }
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true) }
+        operation.start {
             when (val result = authRepository.verifyPhoneOtp(verificationId, code)) {
                 is AuthResult.Success -> {
-                    _uiState.update { it.copy(isLoading = false) }
                     _effect.emit(PhoneAuthEffect.NavigateToHome)
                 }
                 is AuthResult.Failure -> {
-                    _uiState.update { it.copy(isLoading = false) }
                     _effect.emit(PhoneAuthEffect.ShowError(result.error))
                 }
                 else -> {
-                    _uiState.update { it.copy(isLoading = false) }
                     _effect.emit(PhoneAuthEffect.ShowError(AuthError.Unknown()))
                 }
             }

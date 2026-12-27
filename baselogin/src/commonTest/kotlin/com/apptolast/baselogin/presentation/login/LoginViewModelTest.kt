@@ -16,14 +16,17 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LoginViewModelTest {
@@ -145,6 +148,62 @@ class LoginViewModelTest {
         // With UnconfinedTestDispatcher the coroutine runs eagerly — loading clears immediately
         // Just verify no crash and loadingProvider is null after completion
         assertNull(viewModel.uiState.value.loadingProvider)
+    }
+
+    @Test
+    fun `AUTH-RESILIENCE-001 unexpected sign in failure clears loading and allows retry`() = runTest {
+        repo.signInHandler = { throw IllegalStateException("private details") }
+        val effects = mutableListOf<LoginEffect>()
+        val job = launch(dispatcher) { viewModel.effect.collect { effects.add(it) } }
+        viewModel.onAction(LoginAction.SocialSignInClicked(IdentityProvider.Google))
+        assertNull(viewModel.uiState.value.loadingProvider)
+        assertIs<LoginEffect.ShowError>(effects.single())
+        repo.signInHandler = null
+        viewModel.onAction(LoginAction.SocialSignInClicked(IdentityProvider.Google))
+        assertIs<LoginEffect.NavigateToHome>(effects.last())
+        job.cancel()
+    }
+
+    @Test
+    fun `AUTH-RESILIENCE-001 ignores concurrent sign in attempts`() = runTest {
+        val pending = CompletableDeferred<AuthResult>()
+        var calls = 0
+        repo.signInHandler = {
+            calls++
+            pending.await()
+        }
+        viewModel.onAction(LoginAction.SocialSignInClicked(IdentityProvider.Google))
+        viewModel.onAction(LoginAction.SocialSignInClicked(IdentityProvider.GitHub))
+        assertEquals(1, calls)
+        pending.complete(AuthResult.Failure(AuthError.NetworkError()))
+        advanceUntilIdle()
+        assertNull(viewModel.uiState.value.loadingProvider)
+    }
+
+    @Test
+    fun `AUTH-RESILIENCE-001 abandoned result cannot change a newer attempt`() = runTest {
+        val first = CompletableDeferred<AuthResult>()
+        val second = CompletableDeferred<AuthResult>()
+        var calls = 0
+        repo.signInHandler = {
+            calls++
+            if (calls == 1) withContext(NonCancellable) { first.await() } else second.await()
+        }
+        val effects = mutableListOf<LoginEffect>()
+        val collector = launch(dispatcher) { viewModel.effect.collect { effects.add(it) } }
+        viewModel.onAction(LoginAction.SocialSignInClicked(IdentityProvider.Google))
+        viewModel.cancelSocialSignIn()
+        assertNull(viewModel.uiState.value.loadingProvider)
+        viewModel.onAction(LoginAction.SocialSignInClicked(IdentityProvider.Apple))
+        first.complete(AuthResult.Success(FakeAuthRepository.fakeSession()))
+        advanceUntilIdle()
+        assertEquals(IdentityProvider.Apple, viewModel.uiState.value.loadingProvider)
+        assertTrue(effects.isEmpty())
+        second.complete(AuthResult.Failure(AuthError.NetworkError()))
+        advanceUntilIdle()
+        assertNull(viewModel.uiState.value.loadingProvider)
+        assertIs<LoginEffect.ShowError>(effects.single())
+        collector.cancel()
     }
 
     // ── State updates ──────────────────────────────────────────────────────

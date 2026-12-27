@@ -155,6 +155,18 @@ class ReauthViewModelTest {
         assertTrue(!viewModel.uiState.value.isLoading)
     }
 
+    @Test
+    fun `AUTH-RESILIENCE-001 apple reauthentication failure clears loading and permits retry`() = runTest {
+        repo.reauthenticateHandler = { throw IllegalStateException("private") }
+        viewModel.onAction(ReauthAction.SubmitOAuth(IdentityProvider.Apple))
+        assertNull(viewModel.uiState.value.loadingProvider)
+        assertIs<AuthError.Unknown>(viewModel.uiState.value.authError)
+        repo.reauthenticateHandler = null
+        viewModel.onAction(ReauthAction.SubmitOAuth(IdentityProvider.Apple))
+        assertNull(viewModel.uiState.value.loadingProvider)
+        assertNull(viewModel.uiState.value.authError)
+    }
+
     // ── OAuth reauth ──────────────────────────────────────────────────────
 
     @Test

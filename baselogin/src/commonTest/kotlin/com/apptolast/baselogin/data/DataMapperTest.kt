@@ -255,11 +255,19 @@ class DataMapperTest {
     // ── NetworkError preserves original message ────────────────────────────
 
     @Test
-    fun `NetworkError preserves the original error message`() {
-        val msg = "NETWORK_ERROR: connection timed out"
-        val error = mapFirebaseErrorMessage(msg)
-        assertTrue(error is AuthError.NetworkError)
-        assertTrue(error.message.contains(msg))
+    fun `network error does not expose a provider message`() {
+        val error = mapFirebaseErrorMessage("NETWORK_ERROR: private@example.com")
+        assertIs<AuthError.NetworkError>(error)
+        assertEquals(AuthError.NetworkError().message, error.message)
+    }
+
+    @Test
+    fun `network code uses safe message and retains cause`() {
+        val cause = IllegalStateException("private@example.com")
+        val error = mapFirebaseError("ERROR_NETWORK_REQUEST_FAILED", "private@example.com", cause)
+        assertIs<AuthError.NetworkError>(error)
+        assertEquals(AuthError.NetworkError().message, error.message)
+        assertSame(cause, error.cause)
     }
 
     // ── Error code embedded in longer message ──────────────────────────────
@@ -447,7 +455,7 @@ class DataMapperTest {
     // ── AC-06 ──────────────────────────────────────────────────────────────
 
     @Test
-    fun `013 unknown keeps the original message and cause`() {
+    fun `unknown keeps the cause and uses a safe message`() {
         // Given
         val cause = IllegalStateException("root")
 
@@ -456,7 +464,7 @@ class DataMapperTest {
 
         // Then
         assertIs<AuthError.Unknown>(error)
-        assertEquals("boom", error.message)
+        assertEquals(AuthError.Unknown().message, error.message)
         assertSame(cause, error.cause)
     }
 

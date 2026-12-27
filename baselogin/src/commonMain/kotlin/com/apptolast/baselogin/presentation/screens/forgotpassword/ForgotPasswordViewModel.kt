@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.apptolast.baselogin.domain.AuthRepository
 import com.apptolast.baselogin.domain.model.AuthError
 import com.apptolast.baselogin.domain.model.AuthResult
+import com.apptolast.baselogin.presentation.util.AuthOperation
 import com.apptolast.baselogin.util.ValidationError
 import com.apptolast.baselogin.util.Validators
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -25,6 +26,12 @@ class ForgotPasswordViewModel(private val authRepository: AuthRepository) : View
 
     private val _effect = MutableSharedFlow<ForgotPasswordEffect>()
     val effect = _effect.asSharedFlow()
+
+    private val operation = AuthOperation(
+        scope = viewModelScope,
+        setLoading = { loading -> _uiState.update { it.copy(isLoading = loading) } },
+        onFailure = { _effect.emit(ForgotPasswordEffect.ShowError(AuthError.Unknown())) },
+    )
 
     /**
      * The single entry point for all user actions from the UI.
@@ -50,19 +57,15 @@ class ForgotPasswordViewModel(private val authRepository: AuthRepository) : View
         _uiState.update { it.copy(emailError = emailError) }
 
         if (emailError == null) {
-            viewModelScope.launch {
-                _uiState.update { it.copy(isLoading = true) }
-
+            operation.start {
                 when (val result = authRepository.sendPasswordResetEmail(state.email)) {
                     is AuthResult.PasswordResetSent -> {
-                        _uiState.update { it.copy(isLoading = false, isSuccess = true) }
+                        _uiState.update { it.copy(isSuccess = true) }
                     }
                     is AuthResult.Failure -> {
-                        _uiState.update { it.copy(isLoading = false) }
                         _effect.emit(ForgotPasswordEffect.ShowError(result.error))
                     }
                     else -> {
-                        _uiState.update { it.copy(isLoading = false) }
                         _effect.emit(ForgotPasswordEffect.ShowError(AuthError.Unknown()))
                     }
                 }

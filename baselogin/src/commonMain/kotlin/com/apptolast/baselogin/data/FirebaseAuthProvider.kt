@@ -25,6 +25,7 @@ import com.apptolast.baselogin.domain.model.PhoneAuthResult
 import com.apptolast.baselogin.domain.model.SignUpData
 import com.apptolast.baselogin.domain.model.UserSession
 import com.apptolast.baselogin.util.Logger
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
@@ -75,7 +76,7 @@ class FirebaseAuthProvider(
         (gateway.currentUser ?: user.copy(displayName = displayName ?: user.displayName)).toSuccess()
     }
 
-    override suspend fun signOut(): Result<Unit> = runCatching {
+    override suspend fun signOut(): Result<Unit> = runAuthCatching {
         gateway.signOut()
         // Firebase alone is not enough: Credential Manager keeps the chosen Google account, and
         // without clearing it the picker never reappears and the user cannot switch accounts.
@@ -124,14 +125,16 @@ class FirebaseAuthProvider(
 
     override suspend fun getIdToken(forceRefresh: Boolean): String? = try {
         gateway.getIdToken(forceRefresh)
+    } catch (e: CancellationException) {
+        throw e
     } catch (e: Exception) {
-        Logger.w("FirebaseAuthProvider", "getIdToken failed: ${e.message}")
+        Logger.w("FirebaseAuthProvider", "getIdToken failed: ${e::class.simpleName}")
         null
     }
 
     // ── Account Management ────────────────────────────────────────────────────
 
-    override suspend fun deleteAccount(): Result<Unit> = runCatching {
+    override suspend fun deleteAccount(): Result<Unit> = runAuthCatching {
         revokeTokensOf(gateway.currentUser)
         gateway.deleteCurrentUser()
     }
@@ -156,21 +159,26 @@ class FirebaseAuthProvider(
             .forEach { provider ->
                 try {
                     socialRevoker.revoke(provider)
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
-                    Logger.w("FirebaseAuthProvider", "Could not revoke the ${provider.id} token: ${e.message}")
+                    Logger.w(
+                        "FirebaseAuthProvider",
+                        "Could not revoke the ${provider.id} token: ${e::class.simpleName}",
+                    )
                 }
             }
     }
 
     override suspend fun updateDisplayName(displayName: String): Result<Unit> =
-        runCatching { gateway.updateDisplayName(displayName) }
+        runAuthCatching { gateway.updateDisplayName(displayName) }
 
-    override suspend fun updateEmail(newEmail: String): Result<Unit> = runCatching { gateway.updateEmail(newEmail) }
+    override suspend fun updateEmail(newEmail: String): Result<Unit> = runAuthCatching { gateway.updateEmail(newEmail) }
 
     override suspend fun updatePassword(newPassword: String): Result<Unit> =
-        runCatching { gateway.updatePassword(newPassword) }
+        runAuthCatching { gateway.updatePassword(newPassword) }
 
-    override suspend fun sendEmailVerification(): Result<Unit> = runCatching { gateway.sendEmailVerification() }
+    override suspend fun sendEmailVerification(): Result<Unit> = runAuthCatching { gateway.sendEmailVerification() }
 
     // ── Re-authentication ─────────────────────────────────────────────────────
 
@@ -267,8 +275,10 @@ class FirebaseAuthProvider(
         return try {
             gateway.updateDisplayName(pending)
             user.copy(displayName = pending).toUserSession()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            Logger.w("FirebaseAuthProvider", "Could not persist the Apple display name: ${e.message}")
+            Logger.w("FirebaseAuthProvider", "Could not persist the Apple display name: ${e::class.simpleName}")
             user.toUserSession()
         }
     }
@@ -311,11 +321,21 @@ class FirebaseAuthProvider(
      */
     private inline fun runAuth(block: () -> AuthResult): AuthResult = try {
         block()
+    } catch (e: CancellationException) {
+        throw e
     } catch (e: Exception) {
         val code = (e as? FirebaseAuthFailure)?.code
         val error = e.toAuthError()
         Logger.w(LOG_TAG, authFailureLogLine(code, e::class.simpleName, error))
         AuthResult.Failure(error)
+    }
+
+    private inline fun <T> runAuthCatching(block: () -> T): Result<T> = try {
+        Result.success(block())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
     }
 
     private fun Throwable.toAuthError(): AuthError = mapFirebaseError(
