@@ -103,12 +103,11 @@ class GoogleSignInProviderAndroid(private val config: GoogleSignInConfig, privat
         awaitShown(appHasFocus = { appHasFocus(activity) }, request = request)
 
     /** Whether a window of this app (the activity, or a dialog or sheet of its own) has the focus. */
-    private fun appHasFocus(activity: Activity): Boolean =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            WindowInspector.getGlobalWindowViews().any { it.hasWindowFocus() }
-        } else {
-            activity.hasWindowFocus()
-        }
+    private fun appHasFocus(activity: Activity): Boolean = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        WindowInspector.getGlobalWindowViews().any { it.hasWindowFocus() }
+    } else {
+        activity.hasWindowFocus()
+    }
 
     private suspend fun tryGetGoogleIdOption(activity: android.app.Activity): PickerOutcome = try {
         val option = GetGoogleIdOption.Builder()
