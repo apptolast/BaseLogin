@@ -11,6 +11,11 @@ import com.apptolast.baselogin.domain.model.IdentityProvider
 import com.apptolast.baselogin.presentation.util.isUserCancellation
 import com.apptolast.baselogin.util.ValidationError
 import com.apptolast.baselogin.util.Validators
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -25,6 +30,20 @@ import kotlinx.coroutines.launch
 class RegisterViewModel(private val authRepository: AuthRepository, private val config: LoginLibraryConfig) :
     ViewModel() {
 
+    private var authInProgress = false
+    private var socialAttempt = 0
+    private var socialJob: Job? = null
+
+    /** Abandons an outstanding social request so the user can choose another method. */
+    fun cancelSocialSignIn() {
+        if (_uiState.value.loadingProvider == null) return
+        socialAttempt++
+        val job = socialJob
+        socialJob = null
+        authInProgress = false
+        _uiState.update { it.copy(loadingProvider = null) }
+        job?.cancel()
+    }
     private val _uiState = MutableStateFlow(RegisterUiState())
     val uiState = _uiState.asStateFlow()
 
@@ -71,6 +90,7 @@ class RegisterViewModel(private val authRepository: AuthRepository, private val 
     }
 
     private fun onSocialSignUp(provider: IdentityProvider) {
+        if (authInProgress) return
         if (provider == IdentityProvider.Phone) {
             viewModelScope.launch { _effect.emit(RegisterEffect.NavigateToPhoneAuth) }
             return
@@ -79,26 +99,39 @@ class RegisterViewModel(private val authRepository: AuthRepository, private val 
             viewModelScope.launch { _effect.emit(RegisterEffect.NavigateToMagicLink) }
             return
         }
-        viewModelScope.launch {
-            _uiState.update { it.copy(loadingProvider = provider) }
-            when (val result = authRepository.signIn(Credentials.OAuthToken(provider = provider))) {
-                is AuthResult.Success -> {
-                    _uiState.update { it.copy(loadingProvider = null) }
-                    _effect.emit(RegisterEffect.NavigateToHome)
+        authInProgress = true
+        _uiState.update { it.copy(loadingProvider = provider) }
+        val attempt = ++socialAttempt
+        val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            try {
+                val result = authRepository.signIn(Credentials.OAuthToken(provider = provider))
+                currentCoroutineContext().ensureActive()
+                when (result) {
+                    is AuthResult.Success -> _effect.emit(RegisterEffect.NavigateToHome)
+                    is AuthResult.Failure -> {
+                        if (!result.error.isUserCancellation) _effect.emit(RegisterEffect.ShowError(result.error))
+                    }
+                    else -> _effect.emit(RegisterEffect.ShowError(AuthError.Unknown()))
                 }
-                is AuthResult.Failure -> {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                currentCoroutineContext().ensureActive()
+                _effect.emit(RegisterEffect.ShowError(AuthError.Unknown()))
+            } finally {
+                if (socialAttempt == attempt) {
                     _uiState.update { it.copy(loadingProvider = null) }
-                    if (!result.error.isUserCancellation) _effect.emit(RegisterEffect.ShowError(result.error))
-                }
-                else -> {
-                    _uiState.update { it.copy(loadingProvider = null) }
-                    _effect.emit(RegisterEffect.ShowError(AuthError.Unknown()))
+                    authInProgress = false
+                    socialJob = null
                 }
             }
         }
+        socialJob = job
+        job.start()
     }
 
     private fun onSignUpClicked() {
+        if (authInProgress) return
         val state = _uiState.value
         val validationErrors = validate(state)
 
@@ -112,25 +145,24 @@ class RegisterViewModel(private val authRepository: AuthRepository, private val 
         }
 
         if (validationErrors.isValid) {
+            authInProgress = true
+            _uiState.update { it.copy(isLoading = true) }
             viewModelScope.launch {
-                _uiState.update { it.copy(isLoading = true) }
-                when (val result = authRepository.signUp(state.toSignUpData())) {
-                    is AuthResult.Success -> {
-                        _uiState.update { it.copy(isLoading = false) }
-                        _effect.emit(RegisterEffect.NavigateToHome)
+                try {
+                    when (val result = authRepository.signUp(state.toSignUpData())) {
+                        is AuthResult.Success -> _effect.emit(RegisterEffect.NavigateToHome)
+                        is AuthResult.Failure -> _effect.emit(RegisterEffect.ShowError(result.error))
+                        is AuthResult.RequiresEmailVerification ->
+                            _effect.emit(RegisterEffect.EmailVerificationRequired)
+                        else -> _effect.emit(RegisterEffect.ShowError(AuthError.Unknown()))
                     }
-                    is AuthResult.Failure -> {
-                        _uiState.update { it.copy(isLoading = false) }
-                        _effect.emit(RegisterEffect.ShowError(result.error))
-                    }
-                    is AuthResult.RequiresEmailVerification -> {
-                        _uiState.update { it.copy(isLoading = false) }
-                        _effect.emit(RegisterEffect.EmailVerificationRequired)
-                    }
-                    else -> {
-                        _uiState.update { it.copy(isLoading = false) }
-                        _effect.emit(RegisterEffect.ShowError(AuthError.Unknown()))
-                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    _effect.emit(RegisterEffect.ShowError(AuthError.Unknown()))
+                } finally {
+                    _uiState.update { it.copy(isLoading = false) }
+                    authInProgress = false
                 }
             }
         }

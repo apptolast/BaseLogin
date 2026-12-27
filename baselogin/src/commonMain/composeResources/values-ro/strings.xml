@@ -126,4 +126,5 @@
     <string name="reauth_screen_description">Pentru siguranța ta, reintrodu datele de conectare pentru a continua.</string>
     <string name="reauth_submit_button">Confirmă</string>
 
+    <string name="auth_cancel_sign_in">Anulează autentificarea</string>
 </resources>

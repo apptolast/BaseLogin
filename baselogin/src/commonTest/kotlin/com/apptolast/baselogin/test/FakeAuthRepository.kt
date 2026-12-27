@@ -27,6 +27,8 @@ class FakeAuthRepository : AuthRepository {
 
     // ── Configurable results ───────────────────────────────────────────────
 
+    var signInHandler: (suspend (Credentials) -> AuthResult)? = null
+    var reauthenticateHandler: (suspend (Credentials) -> AuthResult)? = null
     var signInResult: AuthResult = AuthResult.Success(fakeSession())
     var signUpResult: AuthResult = AuthResult.Success(fakeSession())
     var signOutResult: Result<Unit> = Result.success(Unit)
@@ -64,7 +66,8 @@ class FakeAuthRepository : AuthRepository {
 
     override suspend fun getCurrentSession(): UserSession? = (authStateFlow.value as? AuthState.Authenticated)?.session
 
-    override suspend fun signIn(credentials: Credentials): AuthResult = signInResult
+    override suspend fun signIn(credentials: Credentials): AuthResult =
+        signInHandler?.invoke(credentials) ?: signInResult
     override suspend fun signUp(data: SignUpData): AuthResult = signUpResult
     override suspend fun signOut(): Result<Unit> = signOutResult
     override suspend fun sendPasswordResetEmail(email: String): AuthResult = sendPasswordResetEmailResult
@@ -77,7 +80,8 @@ class FakeAuthRepository : AuthRepository {
     override suspend fun updateEmail(newEmail: String): Result<Unit> = updateEmailResult
     override suspend fun updatePassword(newPassword: String): Result<Unit> = updatePasswordResult
     override suspend fun sendEmailVerification(): Result<Unit> = sendEmailVerificationResult
-    override suspend fun reauthenticate(credentials: Credentials): AuthResult = reauthenticateResult
+    override suspend fun reauthenticate(credentials: Credentials): AuthResult =
+        reauthenticateHandler?.invoke(credentials) ?: reauthenticateResult
     override fun getAvailableProviders(): List<IdentityProvider> = stubbedProviders
     override suspend fun sendPhoneOtp(phoneNumber: String): PhoneAuthResult = sendPhoneOtpResult
     override suspend fun verifyPhoneOtp(verificationId: String, otpCode: String): AuthResult = verifyPhoneOtpResult

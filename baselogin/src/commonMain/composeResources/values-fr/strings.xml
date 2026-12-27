@@ -126,4 +126,5 @@
     <string name="reauth_screen_description">Pour votre sécurité, veuillez saisir à nouveau vos identifiants pour continuer.</string>
     <string name="reauth_submit_button">Confirmer</string>
 
+    <string name="auth_cancel_sign_in">Annuler la connexion</string>
 </resources>

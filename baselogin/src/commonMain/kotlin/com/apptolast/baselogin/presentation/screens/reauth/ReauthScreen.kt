@@ -10,6 +10,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -25,6 +27,7 @@ import com.apptolast.baselogin.presentation.util.toStringRes
 import com.apptolast.baselogin.util.toStringRes
 import kotlinx.coroutines.flow.collectLatest
 import login.baselogin.generated.resources.Res
+import login.baselogin.generated.resources.auth_cancel_sign_in
 import login.baselogin.generated.resources.reauth_submit_button
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
@@ -129,6 +132,11 @@ fun ReauthScreen(
                     uiState.availableProviders,
                     uiState.loadingProvider,
                 ) { viewModel.onAction(ReauthAction.SubmitOAuth(it)) }
+            }
+            if (uiState.loadingProvider != null) {
+                TextButton(onClick = viewModel::cancelSocialSignIn) {
+                    Text(stringResource(Res.string.auth_cancel_sign_in))
+                }
             }
         }
     }

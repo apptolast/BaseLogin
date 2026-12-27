@@ -14,6 +14,7 @@ import dev.gitlive.firebase.auth.GoogleAuthProvider
 import dev.gitlive.firebase.auth.OAuthProvider
 import dev.gitlive.firebase.auth.auth
 import dev.gitlive.firebase.auth.code
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -151,6 +152,8 @@ class GitLiveFirebaseAuthGateway : FirebaseAuthGateway {
      */
     private inline fun <T> runGateway(block: () -> T): T = try {
         block()
+    } catch (e: CancellationException) {
+        throw e
     } catch (e: FirebaseAuthFailure) {
         throw e
     } catch (e: FirebaseAuthException) {

@@ -2,7 +2,6 @@ package com.apptolast.baselogin.test
 
 import com.apptolast.baselogin.SocialTokenResult
 import com.apptolast.baselogin.data.firebase.FirebaseAuthCredential
-import com.apptolast.baselogin.data.firebase.FirebaseAuthFailure
 import com.apptolast.baselogin.data.firebase.FirebaseAuthGateway
 import com.apptolast.baselogin.data.firebase.FirebaseAuthUser
 import com.apptolast.baselogin.data.firebase.PhoneAuthPort
@@ -31,7 +30,7 @@ class FakeFirebaseAuthGateway : FirebaseAuthGateway {
     var user: FirebaseAuthUser? = null
 
     /** When set, every suspending operation throws it. */
-    var failWith: FirebaseAuthFailure? = null
+    var failWith: Exception? = null
 
     var idToken: String? = "fake-id-token"
 

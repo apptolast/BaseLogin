@@ -31,8 +31,8 @@ internal fun FirebaseAuthUser.toUserSession(accessToken: String? = null): UserSe
  * [code] may come in any of the four families Firebase uses — native Android (`ERROR_EMAIL_ALREADY_IN_USE`),
  * web (`auth/email-already-in-use`, `email-already-in-use`), REST (`EMAIL_EXISTS`) or iOS numeric
  * (`17007`) — and is compared by equality after normalisation, never as a substring. When [code] is
- * null or unrecognised it falls back to [mapFirebaseErrorMessage]. [AuthError.Unknown] keeps both
- * [message] and [cause].
+ * null or unrecognised it falls back to [mapFirebaseErrorMessage]. Raw provider messages are
+ * used for classification only; unknown and network errors expose a safe message and retain [cause].
  */
 internal fun mapFirebaseError(code: String?, message: String, cause: Throwable? = null): AuthError {
     val canonical = code?.let(::canonicalErrorCode)
@@ -82,8 +82,8 @@ private val AUTH_ERRORS_BY_CODE: Map<String, AuthErrorFactory> = buildMap {
     register("TOO_MANY_REQUESTS", "TOO_MANY_ATTEMPTS_TRY_LATER", "17010") { _, _ -> AuthError.TooManyRequests() }
     register("USER_DISABLED", "17005") { _, _ -> AuthError.UserDisabled() }
     register("OPERATION_NOT_ALLOWED", "17006") { _, _ -> AuthError.OperationNotAllowed() }
-    register("NETWORK_REQUEST_FAILED", "NETWORK_ERROR", "17020") { message, cause ->
-        AuthError.NetworkError(message, cause)
+    register("NETWORK_REQUEST_FAILED", "NETWORK_ERROR", "17020") { _, cause ->
+        AuthError.NetworkError(cause = cause)
     }
     register("INVALID_PHONE_NUMBER", "17042") { _, _ -> AuthError.PhoneNumberInvalid() }
     register("INVALID_VERIFICATION_CODE", "17044") { _, _ -> AuthError.InvalidVerificationCode() }
@@ -226,7 +226,7 @@ internal fun mapFirebaseErrorMessage(errorMessage: String, cause: Throwable? = n
         "NETWORK",
         "network-request-failed",
         "ERROR_NETWORK_REQUEST_FAILED",
-    ) -> AuthError.NetworkError(errorMessage, cause)
+    ) -> AuthError.NetworkError(cause = cause)
 
     errorMessage.containsAny(
         "INVALID_PHONE_NUMBER",
@@ -240,7 +240,7 @@ internal fun mapFirebaseErrorMessage(errorMessage: String, cause: Throwable? = n
         "ERROR_INVALID_VERIFICATION_CODE",
     ) -> AuthError.InvalidVerificationCode()
 
-    else -> AuthError.Unknown(errorMessage, cause)
+    else -> AuthError.Unknown(cause = cause)
 }
 
 private fun String.containsAny(vararg values: String): Boolean = values.any { this.contains(it, ignoreCase = true) }

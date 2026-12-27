@@ -28,6 +28,9 @@ import kotlinx.coroutines.suspendCancellableCoroutine
  */
 object WebOAuthProviderAndroid {
 
+    /** The flow could not start because there is no Activity to open the browser from. */
+    internal const val NO_ACTIVITY = "NO_ACTIVITY"
+
     suspend fun signIn(
         providerId: String,
         scopes: List<String> = emptyList(),
@@ -37,7 +40,8 @@ object WebOAuthProviderAndroid {
             ActivityHolder.requireActivity()
         } catch (e: IllegalStateException) {
             Logger.w("WebOAuth", "Activity not available for $providerId OAuth flow.")
-            return null
+            // Not a cancellation: returning null here made the app look like the user had backed out.
+            return SocialTokenResult.Failed(NO_ACTIVITY, "No active Activity for $providerId sign-in")
         }
 
         val provider = OAuthProvider.newBuilder(providerId).apply {

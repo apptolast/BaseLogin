@@ -219,7 +219,7 @@ dependencyResolutionManagement {
 kotlin {
     sourceSets {
         commonMain.dependencies {
-            implementation("io.github.apptolast:baselogin:3.0.2")
+            implementation("io.github.apptolast:baselogin:4.1.0")
         }
     }
 }
@@ -228,7 +228,7 @@ kotlin {
 Android-only host:
 ```kotlin
 dependencies {
-    implementation("io.github.apptolast:baselogin:3.0.2")
+    implementation("io.github.apptolast:baselogin:4.1.0")
 }
 ```
 
@@ -585,8 +585,18 @@ LoginLibraryConfig(
 
 Get the Web Client ID from the Firebase console → Authentication → Sign-in method → Google → Web SDK configuration.
 
-**Android** — uses the Credential Manager API. No extra code required.
-**iOS** — requires a Swift handler. See [Google (iOS)](#google-ios).
+**Android** — uses Credential Manager. The default first tries the account bottom sheet. For an explicit Google sign-in button, use `GoogleSignInConfig(webClientId, iosClientId, GoogleSignInConfig.AndroidFlow.BUTTON)` to open the Google button flow directly. Cancellation is not retried automatically. If a provider does not return, the library screens offer an explicit cancel action; native provider operations may still have side effects after cancellation.
+
+Since 4.1.0, if the sheet fails or never shows up the library opens the Sign in with Google dialog,
+and if that cannot open either it signs in with Google in a browser tab through Firebase. Each window
+is watched: on some phones Play Services' account chooser dies as it starts and the request never
+returns, so a window that has not taken the focus after 5 s is given up and the next step is tried. A
+window that did show up is never cut, however long the user takes. Turn the browser step off with
+`GoogleSignInConfig(webClientId, iosClientId, androidFlow, androidWebFallback = false)`.
+
+**iOS** — requires a Swift handler. See [Google (iOS)](#google-ios). `androidFlow` has no effect on iOS.
+
+In 4.0.0, `GoogleSignInConfig` includes the Android flow in its data-class properties and equality. Rebuild consumers against the new version. Authentication failures use safe default messages for unknown and network errors; their original `cause` can contain personal data and must be sanitized before logging.
 
 ---
 
