@@ -22,12 +22,18 @@ class ShownWatchTest {
         var cancelled = false
         val pending = async {
             awaitShown(appHasFocus = { true }) {
-                try { awaitCancellation() } finally { cancelled = true }
+                try {
+                    awaitCancellation()
+                } finally {
+                    cancelled = true
+                }
             }
         }
-        advanceTimeBy(SHOW_UP_MS - 1); runCurrent()
+        advanceTimeBy(SHOW_UP_MS - 1)
+        runCurrent()
         assertTrue(pending.isActive)
-        advanceTimeBy(2); runCurrent()
+        advanceTimeBy(2)
+        runCurrent()
         assertEquals(Watched.NeverShown, pending.await())
         assertTrue(cancelled)
     }
@@ -37,9 +43,12 @@ class ShownWatchTest {
         var focus = true
         val answer = CompletableDeferred<String>()
         val pending = async { awaitShown(appHasFocus = { focus }) { answer.await() } }
-        advanceTimeBy(600); focus = false
-        advanceTimeBy(600); focus = true // back to the app: the account was chosen, the token is on its way
-        advanceTimeBy(SHOW_UP_MS * 10); runCurrent()
+        advanceTimeBy(600)
+        focus = false
+        advanceTimeBy(600)
+        focus = true // back to the app: the account was chosen, the token is on its way
+        advanceTimeBy(SHOW_UP_MS * 10)
+        runCurrent()
         assertTrue(pending.isActive)
         answer.complete("token")
         assertEquals(Watched.Answered("token"), pending.await())
@@ -47,7 +56,13 @@ class ShownWatchTest {
 
     @Test
     fun `015 a quick answer is passed through untouched`() = runTest {
-        assertEquals(Watched.Answered(7), awaitShown(appHasFocus = { true }) { delay(300); 7 })
+        assertEquals(
+            Watched.Answered(7),
+            awaitShown(appHasFocus = { true }) {
+                delay(300)
+                7
+            },
+        )
     }
 
     @Test
