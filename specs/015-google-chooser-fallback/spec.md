@@ -1,6 +1,6 @@
 # Spec 015: Si la ventana de Google muere, entrar con Google sigue funcionando
 
-> Rama: `fix/015-google-chooser-fallback` · Proyecto: `BaseLogin` (`:baselogin`) · Estado: draft
+> Rama: `fix/015-google-chooser-fallback` · Proyecto: `BaseLogin` (`:baselogin`) · Estado: hecho (4.1.0)
 > Sale de `develop`. Nace en Bonyo (BONYO-026, BONYO-063, BONYO-064), 27-12-2026. Relacionado con
 > `feature/014-auth-resilience` (tiempo máximo de la petición, en curso en otra sesión): **015 no
 > repite el timeout**, lo usa.
@@ -47,3 +47,15 @@ solo de esa ventana**.
 - Test: `GetCredentialUnknownException` → plan B; si también falla, `AuthError` descriptivo, no cancelado.
 - En el Xiaomi de Gonzalo (12 cuentas): entrar con Google en Bonyo y Paparcar funciona.
 - Publicar versión de BaseLogin y subirla en Bonyo y Paparcar (cada una en su ticket).
+
+## Cómo quedó (27-12-2026)
+
+- No hace falta el timeout de 014: se vigila el **foco**. Medido en el Xiaomi: con la ventana de Google
+  muerta, el foco no sale nunca de la app; con una viva, pasa a Google. `awaitShown` corta la petición
+  si en 5 s ninguna ventana de la app lo ha perdido; si ya lo perdió, nunca corta (el usuario elige con
+  calma). Las ventanas de la app se leen con `WindowInspector` (API 29+), así cuentan sus diálogos.
+- Hoja → diálogo → navegador (`androidWebFallback`, encendido por defecto). Probado en el Xiaomi: la hoja
+  muere, a los ~4 s se abre el diálogo y Gonzalo entra en Bonyo. El paso del navegador no se ha podido
+  probar en un móvil donde el diálogo también falle.
+- `WebOAuthProviderAndroid` sin Activity ya no devuelve «cancelado» (null), sino un fallo.
+- Se quitan `CredentialRequestTimeout`/`Outcome`: 4.0.0 los publicó sin usarlos.
